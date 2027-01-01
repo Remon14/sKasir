@@ -108,6 +108,21 @@ fun ReportsScreen(
     val analytics = remember(periodOrders) {
         SalesAnalyticsHelper.buildAnalytics(periodOrders)
     }
+    val (trendStartIso, trendEndIso) = remember(selectedPeriod, startIso, endIso, todayIso) {
+        if (selectedPeriod == ReportPeriod.TODAY) {
+            SalesAnalyticsHelper.daysAgoIso(6) to todayIso
+        } else {
+            startIso to endIso
+        }
+    }
+    val dailyTrendPoints = remember(orders, trendStartIso, trendEndIso) {
+        DailyRevenueChartHelper.buildDailySeries(orders, trendStartIso, trendEndIso)
+    }
+    val trendBadgeRes = when (selectedPeriod) {
+        ReportPeriod.TODAY, ReportPeriod.LAST_7_DAYS -> R.string.report_trend_chart_badge_7d
+        ReportPeriod.LAST_30_DAYS -> R.string.report_trend_chart_badge_30d
+        ReportPeriod.CUSTOM -> R.string.report_trend_chart_badge_custom
+    }
 
     val totalSales = remember(periodOrders) { periodOrders.sumOf { it.totalAmount } }
     val cashSales = remember(periodOrders) {
@@ -329,86 +344,18 @@ fun ReportsScreen(
             }
         }
 
-        // Top Selling Menus Card
+        // Daily Revenue Trend Bar Chart
+        item("revenue_trend_chart") {
+            DailyRevenueTrendChartCard(
+                points = dailyTrendPoints,
+                badgeLabel = stringResource(trendBadgeRes),
+                todayIso = todayIso
+            )
+        }
+
+        // Enhanced Top Selling Menus Card
         item("top_menus_card") {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.EmojiEvents,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.report_top_menus_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    if (analytics.topMenus.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.report_analytics_empty),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        val maxQty = analytics.topMenus.maxOf { it.qty }.coerceAtLeast(1)
-                        analytics.topMenus.forEachIndexed { idx, stat ->
-                            val frac = stat.qty.toFloat() / maxQty.toFloat()
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "${idx + 1}. ${stat.name}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "${stat.qty}× · ${CloudPosViewModel.formatRupiah(stat.revenue)}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(frac.coerceIn(0.05f, 1f))
-                                            .fillMaxHeight()
-                                            .clip(RoundedCornerShape(3.dp))
-                                            .background(MaterialTheme.colorScheme.primary)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            TopMenusVisualChartCard(topMenus = analytics.topMenus)
         }
 
         // Busy Hours Summary Card

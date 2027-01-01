@@ -141,6 +141,7 @@ import com.example.kasir.components.ShiftEndingAlertBanner
 import com.example.kasir.components.ShiftNotesSheet
 import com.example.kasir.components.ShiftScheduleDialog
 import com.example.kasir.components.UnlockKioskDialog
+import com.example.kasir.local.PaymentMethod
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -260,6 +261,10 @@ private fun UnifiedKasirWorkspace(
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var showChangeCredentialsDialog by remember { mutableStateOf(false) }
     var showConnectionDialog by remember { mutableStateOf(false) }
+
+    val qrisConfigStore = remember(context) { QrisConfigStore(context.applicationContext) }
+    var pendingQrisCheckoutPrint by remember { mutableStateOf<Boolean?>(null) }
+    var pendingQrisSettle by remember { mutableStateOf<Triple<CloudOrder, Long, Boolean>?>(null) }
 
     val kitchenPrefs = remember(context) {
         context.applicationContext.getSharedPreferences("judes_kasir_kitchen_prefs", Context.MODE_PRIVATE)
@@ -589,27 +594,32 @@ private fun UnifiedKasirWorkspace(
                                 onExactCash = posViewModel::setExactPaidAmount,
                                 onClearCart = posViewModel::clearCart,
                                 onSubmitOrder = { printAfter ->
-                                    val shouldPrintAny = (printAfter || autoPrintKitchenEnabled) && hasActivePrinter
-                                    posViewModel.submitOrder(
-                                        shiftLabel = kasirState.shiftLabel,
-                                        cashierName = kasirState.activeCashierName,
-                                        printAfterSave = shouldPrintAny,
-                                        onSavedAndMaybePrint = { saved, _ ->
-                                            if (hasActivePrinter) {
-                                                if (printAfter) {
-                                                    if (saved.isOpenBill()) {
+                                    if (!cart.saveAsOpenBill && cart.paymentMethod == PaymentMethod.QRIS && cart.totalAmount > 0L) {
+                                        pendingQrisCheckoutPrint = printAfter
+                                    } else {
+                                        val shouldPrintAny = (printAfter || autoPrintKitchenEnabled) && hasActivePrinter
+                                        posViewModel.submitOrder(
+                                            shiftLabel = kasirState.shiftLabel,
+                                            cashierName = kasirState.activeCashierName,
+                                            printAfterSave = shouldPrintAny,
+                                            onSavedAndMaybePrint = { saved, _ ->
+                                                if (hasActivePrinter) {
+                                                    if (printAfter) {
+                                                        if (saved.isOpenBill()) {
+                                                            printKitchenTicket(saved)
+                                                        } else {
+                                                            printCustomerReceipt(saved)
+                                                        }
+                                                    } else if (autoPrintKitchenEnabled) {
                                                         printKitchenTicket(saved)
-                                                    } else {
-                                                        printCustomerReceipt(saved)
                                                     }
-                                                } else if (autoPrintKitchenEnabled) {
-                                                    printKitchenTicket(saved)
                                                 }
                                             }
-                                        }
-                                    )
+                                        )
+                                    }
                                 },
-                                onGoToMenuTab = { activeTabName = UnifiedTab.MENU.name }
+                                onGoToMenuTab = { activeTabName = UnifiedTab.MENU.name },
+                                recentOrders = orders
                             )
                             UnifiedTab.DAPUR -> KitchenQueueScreen(
                                 orders = orders,
@@ -635,16 +645,20 @@ private fun UnifiedKasirWorkspace(
                                     }
                                 },
                                 onSettleOrder = { order, method, paid, printReceipt ->
-                                    posViewModel.settleOpenBill(
-                                        order = order,
-                                        paymentMethod = method,
-                                        paidInput = paid,
-                                        onSettled = { updated ->
-                                            if (printReceipt && hasActivePrinter) {
-                                                printCustomerReceipt(updated)
+                                    if (method == PaymentMethod.QRIS && order.totalAmount > 0L) {
+                                        pendingQrisSettle = Triple(order, paid, printReceipt)
+                                    } else {
+                                        posViewModel.settleOpenBill(
+                                            order = order,
+                                            paymentMethod = method,
+                                            paidInput = paid,
+                                            onSettled = { updated ->
+                                                if (printReceipt && hasActivePrinter) {
+                                                    printCustomerReceipt(updated)
+                                                }
                                             }
-                                        }
-                                    )
+                                        )
+                                    }
                                 },
                                 onPrintKitchenTicket = printKitchenTicket,
                                 onPrintCustomerReceipt = printCustomerReceipt
@@ -699,16 +713,20 @@ private fun UnifiedKasirWorkspace(
                                     }
                                 },
                                 onSettleOrder = { order, method, paid, printReceipt ->
-                                    posViewModel.settleOpenBill(
-                                        order = order,
-                                        paymentMethod = method,
-                                        paidInput = paid,
-                                        onSettled = { updated ->
-                                            if (printReceipt && hasActivePrinter) {
-                                                printCustomerReceipt(updated)
+                                    if (method == PaymentMethod.QRIS && order.totalAmount > 0L) {
+                                        pendingQrisSettle = Triple(order, paid, printReceipt)
+                                    } else {
+                                        posViewModel.settleOpenBill(
+                                            order = order,
+                                            paymentMethod = method,
+                                            paidInput = paid,
+                                            onSettled = { updated ->
+                                                if (printReceipt && hasActivePrinter) {
+                                                    printCustomerReceipt(updated)
+                                                }
                                             }
-                                        }
-                                    )
+                                        )
+                                    }
                                 },
                                 onPrintOrderReceipt = printCustomerReceipt,
                                 onPrintKitchenTicket = printKitchenTicket,
@@ -1387,6 +1405,63 @@ private fun UnifiedKasirWorkspace(
                     )
                 },
                 onDismiss = { showConnectionDialog = false }
+            )
+        }
+
+        // Auto-displayed Dynamic QRIS Payment Sheet for new checkout
+        pendingQrisCheckoutPrint?.let { defaultPrint ->
+            DynamicQrisPaymentSheet(
+                amountRupiah = cart.totalAmount,
+                orderLabel = cart.tableOrCustomer.ifBlank { "${cart.totalQty} item" },
+                hasActivePrinter = hasActivePrinter,
+                defaultPrintAfter = defaultPrint,
+                qrisConfigStore = qrisConfigStore,
+                onFeedbackToast = { msg -> kasirViewModel.showMessage(msg) },
+                onConfirmPaid = { shouldPrint ->
+                    pendingQrisCheckoutPrint = null
+                    val shouldPrintAny = (shouldPrint || autoPrintKitchenEnabled) && hasActivePrinter
+                    posViewModel.submitOrder(
+                        shiftLabel = kasirState.shiftLabel,
+                        cashierName = kasirState.activeCashierName,
+                        printAfterSave = shouldPrintAny,
+                        onSavedAndMaybePrint = { saved, _ ->
+                            if (hasActivePrinter) {
+                                if (shouldPrint) {
+                                    printCustomerReceipt(saved)
+                                } else if (autoPrintKitchenEnabled) {
+                                    printKitchenTicket(saved)
+                                }
+                            }
+                        }
+                    )
+                },
+                onDismiss = { pendingQrisCheckoutPrint = null }
+            )
+        }
+
+        // Auto-displayed Dynamic QRIS Payment Sheet for Open Bill settlement
+        pendingQrisSettle?.let { (order, paid, defaultPrint) ->
+            DynamicQrisPaymentSheet(
+                amountRupiah = order.totalAmount,
+                orderLabel = order.orderCode,
+                hasActivePrinter = hasActivePrinter,
+                defaultPrintAfter = defaultPrint,
+                qrisConfigStore = qrisConfigStore,
+                onFeedbackToast = { msg -> kasirViewModel.showMessage(msg) },
+                onConfirmPaid = { shouldPrint ->
+                    pendingQrisSettle = null
+                    posViewModel.settleOpenBill(
+                        order = order,
+                        paymentMethod = PaymentMethod.QRIS,
+                        paidInput = paid,
+                        onSettled = { updated ->
+                            if (shouldPrint && hasActivePrinter) {
+                                printCustomerReceipt(updated)
+                            }
+                        }
+                    )
+                },
+                onDismiss = { pendingQrisSettle = null }
             )
         }
     }

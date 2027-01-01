@@ -797,4 +797,46 @@
     <string name="conn_dialog_link_btn">Hubungkan Google</string>
     <string name="conn_dialog_local_hint">Data omset saat ini hanya tersimpan di HP ini. Hubungkan akun Google yang sama dengan dashboard /owner agar omset terkirim otomatis.</string>
     <string name="cd_connection_status">Lihat detail koneksi Firebase dan internet</string>
+
+    <!-- Quick Favorites Strip (Fast Rush-Hour Input) -->
+    <string name="pos_quick_fav_title">Paling Laris · Ketuk Cepat</string>
+    <string name="pos_quick_fav_subtitle">Auto urut pesanan</string>
+    <string name="pos_btn_pay_qris">Bayar QRIS</string>
+    <string name="pos_btn_pay_qris_print">QRIS &amp; Cetak</string>
+
+    <!-- Daily Revenue Trend Chart -->
+    <string name="report_trend_chart_title">Tren Omzet Harian</string>
+    <string name="report_trend_chart_badge_7d">7 Hari Terakhir</string>
+    <string name="report_trend_chart_badge_30d">30 Hari Terakhir</string>
+    <string name="report_trend_chart_badge_custom">Rentang Pilihan</string>
+    <string name="report_trend_tap_hint">Ketuk batang grafik untuk lihat nominal harian</string>
+    <string name="report_trend_selected_meta">%1$s · %2$d transaksi</string>
+    <string name="report_top_menus_share">%1$d%% porsi</string>
+
+    <!-- Dynamic QRIS Payment Dialog -->
+    <string name="qris_dialog_title">Scan QRIS Dinamis</string>
+    <string name="qris_dialog_total_label">Total Tagihan</string>
+    <string name="qris_dialog_demo_badge">QRIS Contoh (Uji Coba) — Ganti dengan QRIS toko sebelum menerima pembayaran asli</string>
+    <string name="qris_dialog_live_badge">QRIS Toko Aktif · Nominal Terkunci Otomatis</string>
+    <string name="qris_dialog_confirm_paid">Sudah Dibayar</string>
+    <string name="qris_dialog_confirm_paid_print">Lunas &amp; Cetak</string>
+    <string name="qris_dialog_back">Kembali</string>
+    <string name="qris_dialog_edit_toggle">Ganti QRIS Toko</string>
+    <string name="qris_dialog_edit_hide">Tutup Pengaturan</string>
+    <string name="qris_dialog_payload_label">Tempel Payload QRIS Statis (EMVCo)</string>
+    <string name="qris_dialog_payload_hint">Diawali 000201…</string>
+    <string name="qris_dialog_save_payload">Simpan QRIS</string>
+    <string name="qris_dialog_reset_demo">Pakai Contoh</string>
+    <string name="qris_dialog_invalid_payload">Format QRIS tidak valid. Pastikan diawali 000201 dan berisi tag lengkap.</string>
+    <string name="qris_dialog_saved_toast">QRIS statis toko berhasil disimpan</string>
+    <string name="qris_dialog_reset_toast">Kembali ke QRIS contoh uji coba</string>
+    <string name="qris_dialog_merchant_label">Merchant: %1$s</string>
+    <string name="qris_cd_code">Kode QRIS dinamis sejumlah %1$s</string>
+    <string name="qris_dialog_error_render">Gagal menampilkan kode QRIS. Periksa payload QRIS.</string>
+    <string name="qris_dialog_pick_photo">Pilih dari Foto QRIS</string>
+    <string name="qris_dialog_pick_photo_loading">Membaca kode QR…</string>
+    <string name="qris_dialog_pick_photo_hint">Pilih foto standee QRIS toko dari galeri untuk membaca kode secara otomatis.</string>
+    <string name="qris_dialog_pick_photo_not_found">Kode QR tidak terbaca dari foto ini. Pastikan foto QRIS jelas, terang, dan tidak miring.</string>
+    <string name="qris_dialog_pick_photo_invalid_qris">QR terbaca, namun bukan format QRIS EMVCo yang valid.</string>
+    <string name="qris_dialog_pick_photo_success">QRIS %1$s berhasil diimpor dari foto!</string>
 </resources>

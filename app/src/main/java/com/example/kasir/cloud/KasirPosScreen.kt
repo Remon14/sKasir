@@ -33,8 +33,10 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.RestaurantMenu
 import androidx.compose.material.icons.rounded.Save
@@ -66,6 +68,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -98,7 +102,8 @@ fun KasirPosScreen(
     onExactCash: () -> Unit,
     onClearCart: () -> Unit,
     onSubmitOrder: (printAfterSave: Boolean) -> Unit,
-    onGoToMenuTab: () -> Unit
+    onGoToMenuTab: () -> Unit,
+    recentOrders: List<CloudOrder> = emptyList()
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("Semua") }
@@ -121,6 +126,28 @@ fun KasirPosScreen(
     val qtyByMenuId = remember(cart.entries) {
         cart.entries.groupBy { it.menuItemId }.mapValues { (_, list) -> list.sumOf { it.qty } }
     }
+    val quickFavoriteItems = remember(visibleMenu, recentOrders) {
+        val availableMenu = visibleMenu.filter { it.available }
+        if (availableMenu.isEmpty()) {
+            emptyList()
+        } else {
+            val counts = mutableMapOf<String, Int>()
+            recentOrders.forEach { order ->
+                if (order.parsedStatus() != CloudOrderStatus.CANCELLED) {
+                    order.parsedItems().forEach { line ->
+                        val k = line.name.trim().lowercase()
+                        counts[k] = (counts[k] ?: 0) + line.qty
+                    }
+                }
+            }
+            availableMenu
+                .sortedWith(
+                    compareByDescending<CloudMenuItem> { counts[it.name.trim().lowercase()] ?: 0 }
+                        .thenBy { it.sortOrder }
+                )
+                .take(6)
+        }
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isWide = maxWidth >= 700.dp
@@ -134,6 +161,7 @@ fun KasirPosScreen(
                     searchQuery = searchQuery,
                     onSearchChange = { searchQuery = it },
                     items = filteredMenu,
+                    quickFavorites = quickFavoriteItems,
                     isLoading = isLoadingMenu,
                     qtyByMenuId = qtyByMenuId,
                     onAddItem = onAddItem,
@@ -178,6 +206,7 @@ fun KasirPosScreen(
                     searchQuery = searchQuery,
                     onSearchChange = { searchQuery = it },
                     items = filteredMenu,
+                    quickFavorites = quickFavoriteItems,
                     isLoading = isLoadingMenu,
                     qtyByMenuId = qtyByMenuId,
                     onAddItem = onAddItem,
@@ -296,6 +325,7 @@ private fun MenuCatalogPane(
     searchQuery: String,
     onSearchChange: (String) -> Unit,
     items: List<CloudMenuItem>,
+    quickFavorites: List<CloudMenuItem>,
     isLoading: Boolean,
     qtyByMenuId: Map<String, Int>,
     onAddItem: (CloudMenuItem) -> Unit,
@@ -304,6 +334,7 @@ private fun MenuCatalogPane(
     bottomPadding: androidx.compose.ui.unit.Dp,
     modifier: Modifier = Modifier
 ) {
+    val haptics = LocalHapticFeedback.current
     Column(modifier = modifier.fillMaxHeight()) {
         OutlinedTextField(
             value = searchQuery,
@@ -341,6 +372,119 @@ private fun MenuCatalogPane(
         }
 
         Spacer(modifier = Modifier.height(6.dp))
+
+        // Fast-tap favorites strip for rush-hour order entry
+        if (searchQuery.isBlank() && quickFavorites.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.LocalFireDepartment,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.pos_quick_fav_title),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.pos_quick_fav_subtitle),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("pos_quick_fav_strip")
+                ) {
+                    items(quickFavorites, key = { "fav_${it.id}" }) { fav ->
+                        val favQty = qtyByMenuId[fav.id] ?: 0
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (favQty > 0) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            border = BorderStroke(
+                                width = if (favQty > 0) 1.5.dp else 1.dp,
+                                color = if (favQty > 0) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                }
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onAddItem(fav)
+                                }
+                                .testTag("pos_fav_chip_${fav.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = fav.name,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 150.dp)
+                                )
+                                Text(
+                                    text = DailyRevenueChartHelper.formatCompactRupiah(fav.price),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                if (favQty > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = favQty.toString(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         when {
             isLoading && items.isEmpty() -> {
@@ -397,7 +541,10 @@ private fun MenuCatalogPane(
                         MenuPosCard(
                             item = item,
                             qtyInCart = qtyByMenuId[item.id] ?: 0,
-                            onClick = { onAddItem(item) },
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onAddItem(item)
+                            },
                             onOpenVariant = { onOpenVariant(item) }
                         )
                     }
@@ -907,6 +1054,7 @@ private fun CartPanelContent(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                val isQrisCheckout = !cart.saveAsOpenBill && cart.paymentMethod == PaymentMethod.QRIS
                 Button(
                     onClick = { onSubmitOrder(true) },
                     enabled = cart.entries.isNotEmpty() && !cart.isSubmitting,
@@ -916,12 +1064,18 @@ private fun CartPanelContent(
                         .heightIn(min = 50.dp)
                         .testTag("pos_save_print_button")
                 ) {
-                    Icon(Icons.Rounded.Print, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(
+                        imageVector = if (isQrisCheckout) Icons.Rounded.QrCode2 else Icons.Rounded.Print,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = when {
                             cart.isSubmitting -> stringResource(R.string.pos_saving)
                             cart.saveAsOpenBill -> stringResource(R.string.pos_save_open_bill_kitchen_btn)
+                            isQrisCheckout && hasActivePrinter -> stringResource(R.string.pos_btn_pay_qris_print)
+                            isQrisCheckout -> stringResource(R.string.pos_btn_pay_qris)
                             hasActivePrinter -> stringResource(R.string.pos_save_print_btn)
                             else -> stringResource(R.string.pos_save_only_btn)
                         },
