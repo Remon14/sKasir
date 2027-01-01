@@ -142,11 +142,10 @@ import com.example.kasir.components.ShiftNotesSheet
 import com.example.kasir.components.ShiftScheduleDialog
 import com.example.kasir.components.UnlockKioskDialog
 import com.example.kasir.local.PaymentMethod
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -167,8 +166,9 @@ fun UnifiedKasirApp() {
     var isKasirLoggedIn by remember { mutableStateOf(authManager.isLoggedIn()) }
     var currentKasirId by remember { mutableStateOf(authManager.getConfiguredKasirId()) }
 
-    val authFlow = remember { Firebase.auth.authStateFlow() }
-    val cloudUser by authFlow.collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+    val firebaseAuth = remember(context) { safeFirebaseAuth(context.applicationContext) }
+    val authFlow = remember(firebaseAuth) { firebaseAuth?.authStateFlow() ?: flowOf(null) }
+    val cloudUser by authFlow.collectAsStateWithLifecycle(initialValue = firebaseAuth?.currentUser)
 
     if (!isKasirLoggedIn) {
         KasirLoginScreen(
@@ -218,10 +218,14 @@ private fun UnifiedKasirWorkspace(
 
     val backend = remember(context, cloudUserId) {
         if (cloudUserId != null) {
-            val db = FirebaseFirestore.getInstance(
-                context.applicationContext.getString(R.string.firestore_database_id)
-            )
-            FirestorePosBackend(CloudPosRepository(db), cloudUserId)
+            try {
+                val db = FirebaseFirestore.getInstance(
+                    context.applicationContext.getString(R.string.firestore_database_id)
+                )
+                FirestorePosBackend(CloudPosRepository(db), cloudUserId)
+            } catch (_: Exception) {
+                LocalPosStore(context)
+            }
         } else {
             LocalPosStore(context)
         }
@@ -1294,7 +1298,7 @@ private fun UnifiedKasirWorkspace(
                                     context = context,
                                     credentialManager = credentialManager,
                                     onAuthSuccess = {
-                                        val email = Firebase.auth.currentUser?.email.orEmpty()
+                                        val email = safeFirebaseAuth(context)?.currentUser?.email.orEmpty()
                                         kasirViewModel.showMessage(context.getString(R.string.cloud_linked_toast, email))
                                     },
                                     onAuthError = { err -> kasirViewModel.showMessage(err) },
@@ -1397,7 +1401,7 @@ private fun UnifiedKasirWorkspace(
                         context = context,
                         credentialManager = credentialManager,
                         onAuthSuccess = {
-                            val email = Firebase.auth.currentUser?.email.orEmpty()
+                            val email = safeFirebaseAuth(context)?.currentUser?.email.orEmpty()
                             kasirViewModel.showMessage(context.getString(R.string.cloud_linked_toast, email))
                         },
                         onAuthError = { err -> kasirViewModel.showMessage(err) },
