@@ -17,6 +17,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Verify Android project files
+        run: |
+          if [ ! -f "settings.gradle.kts" ] && [ ! -f "app/build.gradle.kts" ]; then
+            echo "::error::File proyek Android (settings.gradle.kts / app/build.gradle.kts) belum ada di root repository. Push seluruh proyek dari AI Studio ke GitHub terlebih dahulu."
+            exit 1
+          fi
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -25,6 +32,8 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
 
       - name: Restore debug keystore
         run: |
@@ -32,11 +41,14 @@ jobs:
             base64 -d debug.keystore.base64 > debug.keystore
           fi
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
       - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon
+        run: |
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleDebug --no-daemon
+          else
+            gradle assembleDebug --no-daemon
+          fi
 
       - name: Prepare APK
         run: cp app/build/outputs/apk/debug/app-debug.apk JudesKasir.apk
